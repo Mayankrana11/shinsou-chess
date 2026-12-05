@@ -6,18 +6,18 @@ The project consists of a high-performance chess engine written in C and a moder
 
 ### C Engine Implementation
 The C engine implements:
-- Board representation with full game state (side to move, castling rights, en passant, halfmove clock, fullmove number, king positions).
-- Pseudo-legal and legal move generation with full check detection and special rules (castling, en passant, promotion).
-- A sophisticated search pipeline featuring Negamax, Alpha-Beta pruning, Principal Variation Search (PVS), Null-Move Pruning (NMP), and Late Move Reductions (LMR).
-- Move ordering using MVV-LVA, Killer moves, and History heuristics.
-- Transposition Table (TT) using Zobrist hashing for move caching.
-- Evaluation based on material and piece-square tables.
+- Bitboard + 2D board representation with full game state (side to move, castling rights, en passant, halfmove clock, fullmove number, king positions) and bitboard ray-based attack / check detection.
+- Pseudo-legal, capture-only, and legal move generation with full check detection and special rules (castling, en passant, promotion).
+- Time-limited Iterative Deepening search pipeline featuring Negamax, Alpha-Beta pruning, Aspiration Windows, Principal Variation Search (PVS), adaptive Null-Move Pruning (NMP), Reverse Futility Pruning (RFP), Late Move Pruning (LMP), logarithmic Late Move Reductions (LMR), check extensions, repetition/50-move draw detection, and in-check-aware Quiescence Search with delta & SEE pruning.
+- Move ordering using TT move priority, MVV-LVA + Static Exchange Evaluation (SEE), Killer moves, and History heuristics.
+- Compact 24-byte Transposition Table (TT) with generation aging, mate-distance ply adjustment, and deterministic 64-bit SplitMix64 Zobrist hashing.
+- Tapered middlegame/endgame evaluation using PeSTO piece-square tables, pawn structure (passed, isolated, doubled), piece mobility, rook open/semi-open files, king safety, tempo, and endgame scaling/mop-up rules.
 
 ### Frontend Implementation
 The frontend is a React application that provides a professional chess interface:
-- WASM Bridge: Interfaces with the C engine via Emscripten's `ccall`.
-- Game Logic: Integrated with `chess.js` for move validation and FEN management.
-- User Experience: Supports color selection, game restarts, and real-time engine responses.
+- Web Worker + WASM Bridge: Runs the Emscripten WASM engine off the main thread (`engineWorker.js`) via `search_position(startFen, moves, timeMs, maxDepth)` so deep time-based searches never freeze the UI and full game history is preserved for repetition detection.
+- Game Logic: Integrated with `chess.js` for move validation, promotion handling, move-history viewing, and PGN export.
+- User Experience: Supports color selection, board flipping, game restarts, and responsive time-managed engine replies (default 1500 ms per move).
 
 ## Project Structure
 
