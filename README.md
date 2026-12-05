@@ -3,7 +3,7 @@
 
   <h1>Shinsou Chess Engine (深層)</h1>
   <p>
-    <strong>"A deeper layer"</strong> — a ~2300–2500 Elo C11 chess engine compiled to WebAssembly with Emscripten, running locally in a browser Web Worker with a React + Vite frontend.
+    <strong>2300–2500 Elo C11 chess engine compiled to WebAssembly with Emscripten, running locally in a browser Web Worker with a React + Vite frontend.</strong> 
   </p>
 
   <p>
