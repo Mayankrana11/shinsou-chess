@@ -11,5 +11,6 @@
  * @return The evaluation score.
  */
 int evaluate(Position* pos);
+int getPieceValue(int piece);
 
 #endif
