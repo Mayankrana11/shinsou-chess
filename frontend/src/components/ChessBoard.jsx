@@ -163,9 +163,18 @@ export default function ChessBoard() {
     if (currentGame.isGameOver()) return;
     setIsEngineThinking(true);
     try {
-      const fen = currentGame.fen();
-      const bestMove = await getBestMove(fen);
-      console.log("Engine raw output:", bestMove);
+      const hist = currentGame.history({ verbose: true });
+      const startFen = hist.length ? hist[0].before : currentGame.fen();
+      const moves = hist.map((m) => m.lan).join(" ");
+      const bestMove = await getBestMove(startFen, moves);
+      console.log(
+        `Engine output: depth=${bestMove.depth} score=${bestMove.score} nodes=${bestMove.nodes}`,
+        bestMove
+      );
+
+      if (bestMove.fromRow < 0) {
+        throw new Error("Engine returned no legal move");
+      }
 
       const fromFile = FILES[bestMove.fromCol];
       const fromRank = 8 - bestMove.fromRow;
@@ -175,7 +184,11 @@ export default function ChessBoard() {
       const to = `${toFile}${toRank}`;
 
       const newGame = cloneGame(currentGame);
-      const moveResult = newGame.move({ from, to, promotion: "q" });
+      const moveResult = newGame.move({
+        from,
+        to,
+        promotion: bestMove.promotion || "q",
+      });
 
       if (!moveResult) {
         throw new Error(`Chess.js rejected move ${from}${to} as invalid`);
