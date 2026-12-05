@@ -30,6 +30,13 @@ typedef struct {
     int score;
 } Move;
 
+static inline uint16_t packMove(const Move* m) {
+    int promo = m->promotion < 0 ? -m->promotion : m->promotion;
+    return (uint16_t)((m->fromRow * 8 + m->fromCol)
+                    | ((m->toRow * 8 + m->toCol) << 6)
+                    | (promo << 12));
+}
+
 typedef struct {
     int board[8][8];
     int sideToMove;
