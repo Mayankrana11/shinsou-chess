@@ -3,28 +3,35 @@
 
 #define TT_SIZE (1 << 20)
 static TTEntry tt[TT_SIZE];
+static uint8_t ttAge = 0;
 
-void initTT() {
+void initTT(void) {
     memset(tt, 0, sizeof(tt));
+    ttAge = 0;
+}
+
+void ttNewSearch(void) {
+    ttAge++;
 }
 
 TTEntry* ttProbe(uint64_t hash) {
-    uint64_t index = hash % TT_SIZE;
-    if (tt[index].hash == hash) {
-        return &tt[index];
+    TTEntry* e = &tt[hash & (TT_SIZE - 1)];
+    if (e->hash == hash) {
+        return e;
     }
     return NULL;
 }
 
-void ttStore(uint64_t hash, int depth, int score, TTFlag flag, Move bestMove) {
-    uint64_t index = hash % TT_SIZE;
+void ttStore(uint64_t hash, int depth, int score, TTFlag flag, uint16_t move) {
+    TTEntry* e = &tt[hash & (TT_SIZE - 1)];
 
-    /* Replace if depth is at least as deep or if it's a fresh entry */
-    if (tt[index].hash == 0 || depth >= tt[index].depth) {
-        tt[index].hash = hash;
-        tt[index].depth = depth;
-        tt[index].score = score;
-        tt[index].flag = flag;
-        tt[index].bestMove = bestMove;
+    if (e->hash == 0 || e->age != ttAge || depth >= e->depth || (e->hash == hash && flag == EXACT)) {
+        uint16_t keepMove = (e->hash == hash && move == 0) ? e->move : move;
+        e->hash = hash;
+        e->score = (int32_t)score;
+        e->move = keepMove;
+        e->depth = (int8_t)depth;
+        e->flag = (uint8_t)flag;
+        e->age = ttAge;
     }
 }
