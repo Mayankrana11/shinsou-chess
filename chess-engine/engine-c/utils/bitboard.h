@@ -40,4 +40,8 @@ static inline int lsb(uint64_t bb) {
     return __builtin_ctzll(bb);
 }
 
+static inline int msb(uint64_t bb) {
+    return 63 - __builtin_clzll(bb);
+}
+
 #endif
