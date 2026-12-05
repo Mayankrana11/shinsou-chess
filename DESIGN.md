@@ -89,26 +89,28 @@ This document outlines the development phases and architectural principles of th
 
 ### Phase 18 - Bitboards
 - Bitboard representation
-- Magic bitboard attack generation
-
-## Next Steps
+- Classical ray-based bitboard sliding attack generation and bitboard `isSquareAttacked`
 
 ### Phase 19 - Optimization
-- Memory layout
-- Hot path optimization
-- Profiling-guided improvements
+- Bitboard `isSquareAttacked`, `attackersTo`, and pseudo-legal `generateCaptures` for quiescence
+- Deterministic 64-bit SplitMix64 Zobrist hashing
+- Compact 24-byte Transposition Table entries with generation aging and mate-score ply adjustment
+- Native `-O2` build flags and benchmark harness (`bench.c`)
+
+### Phase 19b - Strength Upgrades
+- Tapered middlegame/endgame evaluation (PeSTO piece-square tables), pawn structure (passed, isolated, doubled), piece mobility, open/semi-open rook files, king safety (pawn shield & king-zone attacks), tempo, and endgame draw/mop-up rules
+- Static Exchange Evaluation (SEE) for bad-capture ordering and quiescence pruning
+- Search upgrades: check extensions, repetition & 50-move draw detection, mate-distance pruning, aspiration windows, adaptive Null-Move Pruning with zugzwang guard, Reverse Futility Pruning, Late Move Pruning, logarithmic LMR, and time-limited Iterative Deepening
+- WebAssembly `search_position(startFen, moves, timeMs, maxDepth)` bridge running in a dedicated browser Web Worker (`engineWorker.js`)
+
+## Next Steps
 
 ### Phase 20 - UCI
 - UCI protocol support
 
-### Phase 21 - WASM
-- Emscripten compilation
-- WASM interface
-
-### Phase 22-27 - Frontend Integration
-- React UI
-- Web Worker for engine
-- Engine statistics display
+### Phase 22-27 - Frontend Integration (Remaining)
+- Engine statistics display (eval bar, PV, depth/NPS panel)
+- Configurable time control / difficulty selector
 
 ## Design Principles
 
