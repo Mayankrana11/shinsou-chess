@@ -24,14 +24,16 @@ void addMove(Move moves[], int* count, int fr, int fc, int tr, int tc, int piece
     (*count)++;
 }
 
-int generatePseudoLegalMoves(Position* pos, Move moves[]) {
+static int generateInternal(Position* pos, Move moves[], int capturesOnly) {
     if (pos->allPieces == 0) {
         syncBitboards(pos);
     }
     int count = 0;
     int side = pos->sideToMove;
     uint64_t myPieces = (side == WHITE) ? pos->whitePieces : pos->blackPieces;
+    uint64_t enemyPieces = (side == WHITE) ? pos->blackPieces : pos->whitePieces;
     uint64_t allPieces = pos->allPieces;
+    uint64_t targetMask = capturesOnly ? enemyPieces : ~myPieces;
 
     int promoQ = (side == WHITE) ? WQUEEN  : BQUEEN;
     int promoR = (side == WHITE) ? WROOK   : BROOK;
@@ -53,23 +55,21 @@ int generatePseudoLegalMoves(Position* pos, Move moves[]) {
 
         /* Advance */
         int nr = r + pawnDir;
-        if (inBounds(nr, c)) {
-            if (pos->board[nr][c] == EMPTY) {
-                if (nr == promotionRow) {
-                    addMove(moves, &count, r, c, nr, c, piece, EMPTY, promoQ, MOVE_PROMOTION);
-                    addMove(moves, &count, r, c, nr, c, piece, EMPTY, promoR, MOVE_PROMOTION);
-                    addMove(moves, &count, r, c, nr, c, piece, EMPTY, promoB, MOVE_PROMOTION);
-                    addMove(moves, &count, r, c, nr, c, piece, EMPTY, promoN, MOVE_PROMOTION);
-                } else {
-                    addMove(moves, &count, r, c, nr, c, piece, EMPTY, 0, MOVE_NORMAL);
-                    if (r == pawnStartRow && inBounds(r + 2 * pawnDir, c) && pos->board[r + 2 * pawnDir][c] == EMPTY) {
-                        addMove(moves, &count, r, c, r + 2 * pawnDir, c, piece, EMPTY, 0, MOVE_NORMAL);
-                    }
+        if (inBounds(nr, c) && pos->board[nr][c] == EMPTY) {
+            if (nr == promotionRow) {
+                addMove(moves, &count, r, c, nr, c, piece, EMPTY, promoQ, MOVE_PROMOTION);
+                addMove(moves, &count, r, c, nr, c, piece, EMPTY, promoR, MOVE_PROMOTION);
+                addMove(moves, &count, r, c, nr, c, piece, EMPTY, promoB, MOVE_PROMOTION);
+                addMove(moves, &count, r, c, nr, c, piece, EMPTY, promoN, MOVE_PROMOTION);
+            } else if (!capturesOnly) {
+                addMove(moves, &count, r, c, nr, c, piece, EMPTY, 0, MOVE_NORMAL);
+                if (r == pawnStartRow && inBounds(r + 2 * pawnDir, c) && pos->board[r + 2 * pawnDir][c] == EMPTY) {
+                    addMove(moves, &count, r, c, r + 2 * pawnDir, c, piece, EMPTY, 0, MOVE_NORMAL);
                 }
             }
         }
 
-        /* Captures */
+        /* Captures & En Passant */
         for (int dc = -1; dc <= 1; dc += 2) {
             int nc = c + dc;
             if (inBounds(nr, nc)) {
@@ -95,14 +95,14 @@ int generatePseudoLegalMoves(Position* pos, Move moves[]) {
     while (knights) {
         int sq = lsb(knights);
         knights &= ~(1ULL << sq);
-        uint64_t attacks = knight_attacks[sq];
-        uint64_t legalAttacks = attacks & ~myPieces;
+        uint64_t legalAttacks = knight_attacks[sq] & targetMask;
+        int fr = index_to_row(sq), fc = index_to_col(sq);
+        int p = pos->board[fr][fc];
         while (legalAttacks) {
             int targetSq = lsb(legalAttacks);
             legalAttacks &= ~(1ULL << targetSq);
-            int fr = index_to_row(sq), fc = index_to_col(sq);
             int tr = index_to_row(targetSq), tc = index_to_col(targetSq);
-            addMove(moves, &count, fr, fc, tr, tc, pos->board[fr][fc], pos->board[tr][tc], 0, MOVE_NORMAL);
+            addMove(moves, &count, fr, fc, tr, tc, p, pos->board[tr][tc], 0, MOVE_NORMAL);
         }
     }
 
@@ -111,14 +111,14 @@ int generatePseudoLegalMoves(Position* pos, Move moves[]) {
     while (bishops) {
         int sq = lsb(bishops);
         bishops &= ~(1ULL << sq);
-        uint64_t attacks = get_bishop_attacks(sq, allPieces);
-        uint64_t legalAttacks = attacks & ~myPieces;
+        uint64_t legalAttacks = get_bishop_attacks(sq, allPieces) & targetMask;
+        int fr = index_to_row(sq), fc = index_to_col(sq);
+        int p = pos->board[fr][fc];
         while (legalAttacks) {
             int targetSq = lsb(legalAttacks);
             legalAttacks &= ~(1ULL << targetSq);
-            int fr = index_to_row(sq), fc = index_to_col(sq);
             int tr = index_to_row(targetSq), tc = index_to_col(targetSq);
-            addMove(moves, &count, fr, fc, tr, tc, pos->board[fr][fc], pos->board[tr][tc], 0, MOVE_NORMAL);
+            addMove(moves, &count, fr, fc, tr, tc, p, pos->board[tr][tc], 0, MOVE_NORMAL);
         }
     }
 
@@ -127,14 +127,14 @@ int generatePseudoLegalMoves(Position* pos, Move moves[]) {
     while (rooks) {
         int sq = lsb(rooks);
         rooks &= ~(1ULL << sq);
-        uint64_t attacks = get_rook_attacks(sq, allPieces);
-        uint64_t legalAttacks = attacks & ~myPieces;
+        uint64_t legalAttacks = get_rook_attacks(sq, allPieces) & targetMask;
+        int fr = index_to_row(sq), fc = index_to_col(sq);
+        int p = pos->board[fr][fc];
         while (legalAttacks) {
             int targetSq = lsb(legalAttacks);
             legalAttacks &= ~(1ULL << targetSq);
-            int fr = index_to_row(sq), fc = index_to_col(sq);
             int tr = index_to_row(targetSq), tc = index_to_col(targetSq);
-            addMove(moves, &count, fr, fc, tr, tc, pos->board[fr][fc], pos->board[tr][tc], 0, MOVE_NORMAL);
+            addMove(moves, &count, fr, fc, tr, tc, p, pos->board[tr][tc], 0, MOVE_NORMAL);
         }
     }
 
@@ -143,14 +143,14 @@ int generatePseudoLegalMoves(Position* pos, Move moves[]) {
     while (queens) {
         int sq = lsb(queens);
         queens &= ~(1ULL << sq);
-        uint64_t attacks = get_rook_attacks(sq, allPieces) | get_bishop_attacks(sq, allPieces);
-        uint64_t legalAttacks = attacks & ~myPieces;
+        uint64_t legalAttacks = (get_rook_attacks(sq, allPieces) | get_bishop_attacks(sq, allPieces)) & targetMask;
+        int fr = index_to_row(sq), fc = index_to_col(sq);
+        int p = pos->board[fr][fc];
         while (legalAttacks) {
             int targetSq = lsb(legalAttacks);
             legalAttacks &= ~(1ULL << targetSq);
-            int fr = index_to_row(sq), fc = index_to_col(sq);
             int tr = index_to_row(targetSq), tc = index_to_col(targetSq);
-            addMove(moves, &count, fr, fc, tr, tc, pos->board[fr][fc], pos->board[tr][tc], 0, MOVE_NORMAL);
+            addMove(moves, &count, fr, fc, tr, tc, p, pos->board[tr][tc], 0, MOVE_NORMAL);
         }
     }
 
@@ -159,50 +159,62 @@ int generatePseudoLegalMoves(Position* pos, Move moves[]) {
     while (kings) {
         int sq = lsb(kings);
         kings &= ~(1ULL << sq);
-        uint64_t attacks = king_attacks[sq];
-        uint64_t legalAttacks = attacks & ~myPieces;
+        uint64_t legalAttacks = king_attacks[sq] & targetMask;
+        int fr = index_to_row(sq), fc = index_to_col(sq);
+        int p = pos->board[fr][fc];
         while (legalAttacks) {
             int targetSq = lsb(legalAttacks);
             legalAttacks &= ~(1ULL << targetSq);
-            int fr = index_to_row(sq), fc = index_to_col(sq);
             int tr = index_to_row(targetSq), tc = index_to_col(targetSq);
-            addMove(moves, &count, fr, fc, tr, tc, pos->board[fr][fc], pos->board[tr][tc], 0, MOVE_NORMAL);
+            addMove(moves, &count, fr, fc, tr, tc, p, pos->board[tr][tc], 0, MOVE_NORMAL);
         }
     }
 
     /* Castling */
-    int rights = getCastlingRights(pos);
-    int kingRow = (side == WHITE) ? pos->whiteKingRow : pos->blackKingRow;
-    int kingCol = (side == WHITE) ? pos->whiteKingCol : pos->blackKingCol;
-    int enemyColor = (side == WHITE) ? BLACK : WHITE;
+    if (!capturesOnly) {
+        int rights = getCastlingRights(pos);
+        int kingRow = (side == WHITE) ? pos->whiteKingRow : pos->blackKingRow;
+        int kingCol = (side == WHITE) ? pos->whiteKingCol : pos->blackKingCol;
+        int enemyColor = (side == WHITE) ? BLACK : WHITE;
 
-    if (!isInCheck(pos, side)) {
-        if (side == WHITE && kingRow == RANK_1 && kingCol == 4 && pos->board[RANK_1][4] == WKING) {
-            if ((rights & CASTLE_WHITE_KINGSIDE) && pos->board[RANK_1][7] == WROOK && pos->board[RANK_1][5] == EMPTY && pos->board[RANK_1][6] == EMPTY) {
-                if (!isSquareAttacked(pos, RANK_1, 5, enemyColor) && !isSquareAttacked(pos, RANK_1, 6, enemyColor)) {
-                    addMove(moves, &count, RANK_1, 4, RANK_1, 6, WKING, EMPTY, 0, MOVE_CASTLE_KINGSIDE);
+        if (!isInCheck(pos, side)) {
+            if (side == WHITE && kingRow == RANK_1 && kingCol == 4 && pos->board[RANK_1][4] == WKING) {
+                if ((rights & CASTLE_WHITE_KINGSIDE) && pos->board[RANK_1][7] == WROOK && pos->board[RANK_1][5] == EMPTY && pos->board[RANK_1][6] == EMPTY) {
+                    if (!isSquareAttacked(pos, RANK_1, 5, enemyColor) && !isSquareAttacked(pos, RANK_1, 6, enemyColor)) {
+                        addMove(moves, &count, RANK_1, 4, RANK_1, 6, WKING, EMPTY, 0, MOVE_CASTLE_KINGSIDE);
+                    }
                 }
-            }
-            if ((rights & CASTLE_WHITE_QUEENSIDE) && pos->board[RANK_1][0] == WROOK && pos->board[RANK_1][3] == EMPTY && pos->board[RANK_1][2] == EMPTY && pos->board[RANK_1][1] == EMPTY) {
-                if (!isSquareAttacked(pos, RANK_1, 3, enemyColor) && !isSquareAttacked(pos, RANK_1, 2, enemyColor)) {
-                    addMove(moves, &count, RANK_1, 4, RANK_1, 2, WKING, EMPTY, 0, MOVE_CASTLE_QUEENSIDE);
+                if ((rights & CASTLE_WHITE_QUEENSIDE) && pos->board[RANK_1][0] == WROOK && pos->board[RANK_1][3] == EMPTY && pos->board[RANK_1][2] == EMPTY && pos->board[RANK_1][1] == EMPTY) {
+                    if (!isSquareAttacked(pos, RANK_1, 3, enemyColor) && !isSquareAttacked(pos, RANK_1, 2, enemyColor)) {
+                        addMove(moves, &count, RANK_1, 4, RANK_1, 2, WKING, EMPTY, 0, MOVE_CASTLE_QUEENSIDE);
+                    }
                 }
-            }
-        } else if (side == BLACK && kingRow == RANK_8 && kingCol == 4 && pos->board[RANK_8][4] == BKING) {
-            if ((rights & CASTLE_BLACK_KINGSIDE) && pos->board[RANK_8][7] == BROOK && pos->board[RANK_8][5] == EMPTY && pos->board[RANK_8][6] == EMPTY) {
-                if (!isSquareAttacked(pos, RANK_8, 5, enemyColor) && !isSquareAttacked(pos, RANK_8, 6, enemyColor)) {
-                    addMove(moves, &count, RANK_8, 4, RANK_8, 6, BKING, EMPTY, 0, MOVE_CASTLE_KINGSIDE);
+            } else if (side == BLACK && kingRow == RANK_8 && kingCol == 4 && pos->board[RANK_8][4] == BKING) {
+                if ((rights & CASTLE_BLACK_KINGSIDE) && pos->board[RANK_8][7] == BROOK && pos->board[RANK_8][5] == EMPTY && pos->board[RANK_8][6] == EMPTY) {
+                    if (!isSquareAttacked(pos, RANK_8, 5, enemyColor) && !isSquareAttacked(pos, RANK_8, 6, enemyColor)) {
+                        addMove(moves, &count, RANK_8, 4, RANK_8, 6, BKING, EMPTY, 0, MOVE_CASTLE_KINGSIDE);
+                    }
                 }
-            }
-            if ((rights & CASTLE_BLACK_QUEENSIDE) && pos->board[RANK_8][0] == BROOK && pos->board[RANK_8][3] == EMPTY && pos->board[RANK_8][2] == EMPTY && pos->board[RANK_8][1] == EMPTY) {
-                if (!isSquareAttacked(pos, RANK_8, 3, enemyColor) && !isSquareAttacked(pos, RANK_8, 2, enemyColor)) {
-                    addMove(moves, &count, RANK_8, 4, RANK_8, 2, BKING, EMPTY, 0, MOVE_CASTLE_QUEENSIDE);
+                if ((rights & CASTLE_BLACK_QUEENSIDE) && pos->board[RANK_8][0] == BROOK && pos->board[RANK_8][3] == EMPTY && pos->board[RANK_8][2] == EMPTY && pos->board[RANK_8][1] == EMPTY) {
+                    if (!isSquareAttacked(pos, RANK_8, 3, enemyColor) && !isSquareAttacked(pos, RANK_8, 2, enemyColor)) {
+                        addMove(moves, &count, RANK_8, 4, RANK_8, 2, BKING, EMPTY, 0, MOVE_CASTLE_QUEENSIDE);
+                    }
                 }
             }
         }
     }
 
     return count;
+}
+
+int generatePseudoLegalMoves(Position* pos, Move moves[]) {
+    if (pos->allPieces == 0) syncBitboards(pos);
+    return generateInternal(pos, moves, 0);
+}
+
+int generateCaptures(Position* pos, Move moves[]) {
+    if (pos->allPieces == 0) syncBitboards(pos);
+    return generateInternal(pos, moves, 1);
 }
 
 int generateLegalMoves(Position* pos, Move moves[]) {
