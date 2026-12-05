@@ -18,11 +18,13 @@
  *   7. History heuristic moves    (0..~1000000)
  *   8. Other quiet moves          (0)
  */
+#define TT_MOVE_SCORE      50000000
 #define QUEEN_PROMO_SCORE  20000000
 #define CAPTURE_SCORE_BASE 10000000
 #define OTHER_PROMO_SCORE   9500000
 #define KILLER_SCORE_1      9000000
 #define KILLER_SCORE_2      8000000
+#define BAD_CAPTURE_SCORE  (-1000000)
 
 /**
  * Initialize ordering data (clear killers and history).
