@@ -1,7 +1,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include <time.h>
 
 #include "board.h"
 #include "../utils/constants.h"
@@ -191,79 +190,27 @@ int findKing(Position* pos, int color) {
     return 0;
 }
 
-static inline int isWhitePiece(int p) { return p > 0; }
-static inline int isBlackPiece(int p) { return p < 0; }
-
-int pawnAttacks(int r, int c, int color, int targetR, int targetC) {
-    int dir = (color == WHITE) ? -1 : 1;
-    return (targetR == r + dir) && (targetC == c - 1 || targetC == c + 1);
-}
-
-int knightAttacks(int r, int c, int targetR, int targetC) {
-    int dr = targetR - r;
-    int dc = targetC - c;
-    return ((dr == 2 || dr == -2) && (dc == 1 || dc == -1)) ||
-           ((dr == 1 || dr == -1) && (dc == 2 || dc == -2));
-}
-
-int bishopAttacks(Position* pos, int r, int c, int targetR, int targetC) {
-    int dr = targetR - r;
-    int dc = targetC - c;
-    if (dr == 0 || dc == 0 || (dr != dc && dr != -dc)) return 0;
-    int stepR = (dr > 0) ? 1 : -1;
-    int stepC = (dc > 0) ? 1 : -1;
-    int nr = r + stepR;
-    int nc = c + stepC;
-    while (nr != targetR && nc != targetC) {
-        if (pos->board[nr][nc] != EMPTY) return 0;
-        nr += stepR;
-        nc += stepC;
-    }
-    return 1;
-}
-
-int rookAttacks(Position* pos, int r, int c, int targetR, int targetC) {
-    if (r != targetR && c != targetC) return 0;
-    int stepR = (targetR > r) ? 1 : (targetR < r) ? -1 : 0;
-    int stepC = (targetC > c) ? 1 : (targetC < c) ? -1 : 0;
-    int nr = r + stepR;
-    int nc = c + stepC;
-    while (nr != targetR || nc != targetC) {
-        if (pos->board[nr][nc] != EMPTY) return 0;
-        nr += stepR;
-        nc += stepC;
-    }
-    return 1;
-}
-
-int queenAttacks(Position* pos, int r, int c, int targetR, int targetC) {
-    return bishopAttacks(pos, r, c, targetR, targetC) || rookAttacks(pos, r, c, targetR, targetC);
-}
-
-int kingAttacks(int r, int c, int targetR, int targetC) {
-    int dr = targetR - r;
-    int dc = targetC - c;
-    return (dr >= -1 && dr <= 1) && (dc >= -1 && dc <= 1) && (dr != 0 || dc != 0);
-}
-
 int isSquareAttacked(Position* pos, int row, int col, int byColor) {
-    for (int r = 0; r < 8; r++) {
-        for (int c = 0; c < 8; c++) {
-            int piece = pos->board[r][c];
-            if (piece == EMPTY) continue;
-            if ((byColor == WHITE && !isWhitePiece(piece)) || (byColor == BLACK && !isBlackPiece(piece))) continue;
-            int type = piece > 0 ? piece : -piece;
-            switch (type) {
-                case WPAWN: if (pawnAttacks(r, c, byColor, row, col)) return 1; break;
-                case WKNIGHT: if (knightAttacks(r, c, row, col)) return 1; break;
-                case WBISHOP: if (bishopAttacks(pos, r, c, row, col)) return 1; break;
-                case WROOK: if (rookAttacks(pos, r, c, row, col)) return 1; break;
-                case WQUEEN: if (queenAttacks(pos, r, c, row, col)) return 1; break;
-                case WKING: if (kingAttacks(r, c, row, col)) return 1; break;
-            }
-        }
-    }
+    if (pos->allPieces == 0) syncBitboards(pos);
+    int sq = square_to_index(row, col);
+    uint64_t them = (byColor == WHITE) ? pos->whitePieces : pos->blackPieces;
+    if (pawn_attacks[byColor == WHITE ? 1 : 0][sq] & pos->pawns & them) return 1;
+    if (knight_attacks[sq] & pos->knights & them) return 1;
+    if (king_attacks[sq] & pos->kings & them) return 1;
+    uint64_t bq = (pos->bishops | pos->queens) & them;
+    if (bq && (get_bishop_attacks(sq, pos->allPieces) & bq)) return 1;
+    uint64_t rq = (pos->rooks | pos->queens) & them;
+    if (rq && (get_rook_attacks(sq, pos->allPieces) & rq)) return 1;
     return 0;
+}
+
+uint64_t attackersTo(const Position* pos, int sq, uint64_t occ) {
+    return (pawn_attacks[1][sq] & pos->pawns & pos->whitePieces)
+         | (pawn_attacks[0][sq] & pos->pawns & pos->blackPieces)
+         | (knight_attacks[sq] & pos->knights)
+         | (king_attacks[sq] & pos->kings)
+         | (get_bishop_attacks(sq, occ) & (pos->bishops | pos->queens))
+         | (get_rook_attacks(sq, occ) & (pos->rooks | pos->queens));
 }
 
 int isInCheck(Position* pos, int color) {
@@ -545,24 +492,31 @@ int isTerminal(Position* pos, int* result) {
     return 0;
 }
 
-void initZobrist() {
+static uint64_t splitmix64_next(uint64_t* state) {
+    uint64_t z = (*state += 0x9E3779B97F4A7C15ULL);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
+}
+
+void initZobrist(void) {
     if (zobrist_initialized) return;
     zobrist_initialized = 1;
-    srand(time(NULL));
+    uint64_t state = 0x9E3779B97F4A7C15ULL;
     init_attacks();
     for (int i = 0; i < 12; i++) {
         for (int r = 0; r < 8; r++) {
             for (int c = 0; c < 8; c++) {
-                piece_sq[i][r][c] = ((uint64_t)rand() << 32) | rand();
+                piece_sq[i][r][c] = splitmix64_next(&state);
             }
         }
     }
-    side_key = ((uint64_t)rand() << 32) | rand();
+    side_key = splitmix64_next(&state);
     for (int i = 0; i < 4; i++) {
-        castle_keys[i] = ((uint64_t)rand() << 32) | rand();
+        castle_keys[i] = splitmix64_next(&state);
     }
     for (int i = 0; i < 8; i++) {
-        ep_keys[i] = ((uint64_t)rand() << 32) | rand();
+        ep_keys[i] = splitmix64_next(&state);
     }
 }
 

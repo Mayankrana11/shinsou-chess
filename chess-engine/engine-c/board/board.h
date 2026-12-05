@@ -11,6 +11,7 @@ void copyPosition(Position* dst, const Position* src);
 int findKing(Position* pos, int color);
 int isInCheck(Position* pos, int color);
 int isSquareAttacked(Position* pos, int row, int col, int byColor);
+uint64_t attackersTo(const Position* pos, int sq, uint64_t occ);
 int getCastlingRights(Position* pos);
 void setCastlingRights(Position* pos, int rights);
 void makeMove(Position* pos, Move* move);
@@ -20,8 +21,9 @@ int isStalemate(Position* pos);
 int isTerminal(Position* pos, int* result);
 
 /* Zobrist Hashing */
-void initZobrist();
+void initZobrist(void);
 uint64_t computeHash(Position* pos);
 extern uint64_t side_key;
+extern uint64_t ep_keys[8];
 
 #endif
